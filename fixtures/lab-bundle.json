@@ -1,0 +1,124 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/Patient/synth-1-dubai",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "synth-1-dubai",
+        "identifier": [
+          {
+            "system": "https://gulfconnect.example/id/mrn",
+            "value": "SYNTH-MRN-0001"
+          },
+          {
+            "system": "https://gulfconnect.example/id/synthetic-national",
+            "value": "SYNTH-NATIONAL-0001"
+          }
+        ],
+        "name": [
+          {
+            "family": "Example0001",
+            "given": [
+              "Demo"
+            ]
+          }
+        ],
+        "birthDate": "1988-03-15"
+      }
+    },
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/Encounter/synth-1-encounter",
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "synth-1-encounter",
+        "meta": {
+          "source": "https://gulfconnect.example/facilities/dubai"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "subject": {
+          "reference": "Patient/synth-1-dubai"
+        },
+        "period": {
+          "start": "2025-10-15T10:00:00+04:00"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/Observation/synth-1-glucose",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "synth-1-glucose",
+        "meta": {
+          "source": "https://gulfconnect.example/facilities/dubai"
+        },
+        "status": "final",
+        "subject": {
+          "reference": "Patient/synth-1-dubai"
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2345-7"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-10-15T10:00:00+04:00",
+        "valueQuantity": {
+          "value": 98.125,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        }
+      }
+    },
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/DiagnosticReport/synth-1-report",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "synth-1-report",
+        "meta": {
+          "source": "https://gulfconnect.example/facilities/dubai"
+        },
+        "status": "final",
+        "code": {
+          "text": "Synthetic laboratory panel"
+        },
+        "subject": {
+          "reference": "Patient/synth-1-dubai"
+        },
+        "effectiveDateTime": "2025-10-15T10:00:00+04:00",
+        "result": [
+          {
+            "reference": "Observation/synth-1-glucose"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/MedicationRequest/synth-1-medication",
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "synth-1-medication",
+        "meta": {
+          "source": "https://gulfconnect.example/facilities/dubai"
+        },
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "text": "Fictional demonstration medication"
+        },
+        "subject": {
+          "reference": "Patient/synth-1-dubai"
+        },
+        "authoredOn": "2025-10-15T10:00:00+04:00"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://gulfconnect.example/fhir/Patient/synth-1-abudhabi",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "synth-1-abudhabi",
+        "identifier": [
+          {
+            "system": "https://gulfconnect.example/id/mrn",
+            "value": "SYNTH-ALT-0001"
+          },
+          {
+            "system": "https://gulfconnect.example/id/synthetic-national",
+            "value": "SYNTH-NATIONAL-0001"
+          }
+        ],
+        "name": [
+          {
+            "family": "Example0001",
+            "given": [
+              "Demo"
+            ]
+          }
+        ],
+        "birthDate": "1988-03-15"
+      }
+    }
+  ]
+}

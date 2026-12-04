@@ -1,0 +1,13 @@
+# Standards references
+
+Public sources reviewed 2026-12-04.
+
+| Official source | Verified content | GulfConnect treatment |
+|---|---|---|
+| [DHA Standards for Interoperability and Data Exchange](https://dha.gov.ae/uploads/102022/NABIDH%20Policies%20%26%20Standards%20-%20Interoperability%20and%20Data%20Exchange%20Standards2022100429.pdf), DHA/HISHD/ST-02 issue 2, effective 2025-07-02 | Describes NABIDH as Dubai's health information exchange and discusses interoperability transports including HL7 and MLLP. | Demonstrates exchange with an illustrative FHIR over HTTP profile. DHA interface, MLLP and provider onboarding are outside this implementation. |
+| [Department of Health Abu Dhabi Health Information Exchange Standards 2026](https://www.doh.gov.ae/en/resources/HIE) | DoH describes required coding standards, units, classification and a Minimum Data Set for source EMRs and laboratory systems. | Preserves supplied coding systems and units. The local Malaffi-inspired profile checks LOINC coding presence. It covers a small illustrative rule set. DOH data sets, terminology bindings and submission requirements remain outside scope. |
+| [MoHAP Riayati](https://mohap.gov.ae/en/riayati) and [Riayati Clinical Viewer User Manual for Allied Health Professionals](https://mohap.gov.ae/documents/20117/2778634/Riayati%20Clinical%20Viewer%20User%20Manual-%20Allied%20Health%20Professionals.pdf/39533aa3-3eb9-cd16-f492-23589ab9bc23) | The manual describes the NUMR patient identifier and authorized longitudinal viewing across participating facilities. | Demonstrates local cross-references and a synthetic identifier namespace. NUMR issuance and Riayati viewer integration remain outside scope. |
+| [HL7 FHIR R4 Bundle](https://hl7.org/fhir/R4/bundle.html), [Patient](https://hl7.org/fhir/R4/patient.html), [validation](https://hl7.org/fhir/R4/validation.html), release 4.0.1 | Defines Bundle resource entries and references, Patient identifiers and validation layers. | Validates a bounded shared-record subset and keeps source provenance. Full terminology, arbitrary FHIR operations and implementation-guide conformance remain outside scope. |
+| [OpenHIE](https://ohie.org/) | Publishes an architectural framework for health information exchange. | Informs the modular split between facility, identity, clinical repository and routing functions. OpenHIE component and transaction conformance remain outside scope. |
+
+Production endpoint URLs, security configuration, consent mappings and onboarding requirements for the three UAE exchanges remain unverified for this project. All simulator endpoints, profiles, credentials and failure conditions below are defined by GulfConnect. See [regional profiles](REGIONAL_PROFILES.md).
