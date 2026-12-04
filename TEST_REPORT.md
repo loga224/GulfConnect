@@ -27,3 +27,7 @@ HL7 Validator CLI 7.0.9, FHIR 4.0.1, `-tx n/a`. Inputs were submitted through ac
 The warnings comprised 17 narrative recommendations, 2 missing Observation performer recommendations, and 2 unavailable UCUM checks for `g/dL` and `mg/dL`. These are base R4 validation results. Terminology and regional implementation-guide conformance were not measured. Local profile checks were exercised separately against the three simulators.
 
 Raw QA logs and validator output are kept under the ignored `runtime/` directory.
+
+## RC3 verification additions
+
+Tests cover ambiguous and mismatched durable receipts, a deterministic dispatch/revocation race, impossible calendar dates and adverse Bundle envelopes, independent three-facility identity after restart, and numeric range, representation and scientific notation. The two browser scenarios also check that the previous clinical view disappears on logout and stays absent when signing in as a different role in the same application instance.

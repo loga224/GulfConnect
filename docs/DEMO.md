@@ -11,3 +11,5 @@
 The initial dataset loads three fictional hospitals, thirteen source patient enrollments, at least ten distinct synthetic people, lab and medication events, an invalid submission and a denied consent example. The worker sends a permitted medication notification to the Riayati-inspired simulator and records a denial for a separate observation when the demo first starts. The workflow above produces additional store, retrieval, denial and delivery evidence. Ingest another synthetic Bundle using the generator on the submission page.
 
 To rebuild the default demo database, stop the gateway and run `.venv\Scripts\python.exe -m gateway.demo --reset`. Follow the typed confirmation prompt. Newly generated account passwords replace the prior demo credentials.
+
+For a timed interview version of this walkthrough, see the [five-minute demo](../INTERVIEW_GUIDE.md). Use a fresh synthetic database so the expected identity links and consent transitions are available to demonstrate.

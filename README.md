@@ -35,3 +35,7 @@ GulfConnect is licensed under MIT. It targets local synthetic demonstrations and
 ## Release audit
 
 The [audit report](AUDIT_REPORT.md) covers requirement status, fixes and remaining gaps for the local release candidate. Check `/api/health` for service availability and the validator lifecycle. A cold process starts serving the console while its R4 validation models remain unloaded. The first clinical submission initializes the models.
+
+## Final acceptance and interview
+
+See the [interview guide](INTERVIEW_GUIDE.md) for the five-minute demonstration, implementation questions, and portfolio descriptions. The exact-candidate test evidence is kept with the local release acceptance record.

@@ -17,3 +17,16 @@ The evidence column records observations from source review or synthetic regress
 | Browser test fixtures exposed temporary credentials on failed assertions | Low | Pytest could render a fixture dictionary on failure. Retained browser traces could also capture a temporary login. | Redact the fixture representation and disable traces by default. Runtime QA data remains excluded from Git. |
 
 The release report records the final suite outcome. Response-shape defenses are review-verified plus a genuine successful receipt check. Coverage does not include a custom malicious receiver.
+
+
+## RC3 final review findings
+
+| ID | Severity | Reproduced behavior and root cause | Correction and regression |
+|---|---|---|---|
+| F-01 | Medium | Synthetic restart records with a different receipt profile or wrong payload digest each appeared delivered. RC2 trusted the receipt's delivery key alone. | `gateway/exchange.py` now compares the stored profile and digest with the persisted delivery, checks that a send had been attempted, and keeps mismatched evidence failed. `test_reconciliation_checks_durable_evidence` failed on both mismatches before the correction and passed after it. |
+| F-02 | Medium | A failed sender with a matching durable receipt still showed failed on startup. RC2 recovered only rows marked sending. | `gateway/exchange.py` and `gateway/main.py` reconcile already confirmed receipts during restart, completion and retry, without a repeat send. The failed-sender case in `test_reconciliation_checks_durable_evidence` failed before the change and passed after it. |
+| F-03 | Medium | A Bundle with an impossible Observation date returned HTTP 200. The R4 model accepted its lexical form without establishing calendar validity. | `gateway/clinical.py` checks Gregorian calendar dates for supported temporal fields before persistence. `test_adverse_bundle_envelopes_are_atomic` initially failed on the acceptance and passes with HTTP 422 and no enrollment. |
+| F-04 | Low | Some authorization-adjacent errors, such as lookup failures for unavailable retry IDs, return an HTTP error without an individual audit event. Role denials and clinical access decisions have an audit trail. | Documented as an observability limit. The operation still rejects unauthorized access. |
+| F-05 | Optional future improvement | The first clinical ingestion still pays for loading the validation models. The service health and UI expose this state, and the bounded HTTP workflows completed. | No initialization redesign in this release. See the measured cold-start timings. |
+
+The receipt tests use synthetic database fixtures to validate recovery without attempting to forge an authenticated receiver. A matching historical receipt does not reinstate consent or authorize another send. The destination can receive bytes after a dispatch has already been authorized, which remains a separate in-flight limitation.

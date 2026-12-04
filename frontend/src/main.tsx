@@ -380,6 +380,20 @@ function App() {
         result.status === "denied"
       ) {
         setError("Current consent or routing policy denied the delivery.");
+      } else if (
+        typeof result === "object" &&
+        result !== null &&
+        "status" in result &&
+        result.status === "failed"
+      ) {
+        setError("Delivery remains failed. Review the exchange record.");
+      } else if (
+        typeof result === "object" &&
+        result !== null &&
+        "status" in result &&
+        result.status === "delivered"
+      ) {
+        setMessage("Delivery is already confirmed by its saved receipt.");
       } else {
         setMessage(notify);
       }

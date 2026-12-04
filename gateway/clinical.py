@@ -1,6 +1,7 @@
 import hashlib
 import re
 import time
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from threading import Lock
 from uuid import uuid4
@@ -104,6 +105,34 @@ def check_numeric(value):
             check_numeric(item)
 
 
+def check_calendar(value, field):
+    if not isinstance(value, str) or not (
+        field.endswith(("Date", "DateTime", "Instant"))
+        or field
+        in {
+            "date",
+            "issued",
+            "authoredOn",
+            "lastUpdated",
+            "timestamp",
+            "start",
+            "end",
+            "created",
+            "creation",
+            "when",
+        }
+    ):
+        return
+    parts = re.match(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:T|$)", value)
+    if parts is None:
+        return  # The resource model checks FHIR lexical form.
+    year, month, day = parts.groups()
+    try:
+        date(int(year), int(month or 1), int(day or 1))
+    except ValueError as exc:
+        raise Rejection("Clinical timestamp has an invalid calendar date") from exc
+
+
 def check_primitive_types(source, validated):
     """Prevent model coercion from accepting a non-FHIR JSON primitive."""
     if isinstance(source, dict) and isinstance(validated, dict):
@@ -159,8 +188,9 @@ def parse(raw):
             raise Rejection("Unexpected resource request")
     try:
         for node in nodes(bundle):
-            for value in node.values():
+            for field, value in node.items():
                 check_numeric(value)
+                check_calendar(value, field)
             if any(value is None for value in node.values()):
                 raise Rejection("FHIR properties cannot contain JSON null")
             if (

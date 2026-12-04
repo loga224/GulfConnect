@@ -17,3 +17,15 @@ A separate process probe measured **19.40 seconds** for importing the FHIRCraft 
 Models load on demand. The health response reports whether initialization is cold, loading, ready, or failed. Concurrent first submissions share one model initialization, and the console indicates when validation is in progress. First ingestion took **13.3 to 23.2 seconds** in these runs. The earlier 29.5-second RC1 observation and the separate 19.40-second import probe show run-to-run variation. The audit did not establish a causal improvement in model import speed.
 
 Reproduce with `.venv\Scripts\python.exe -m scripts.benchmark 100 500 1000` while browser and regression tests are idle. Raw output is in `runtime/rc2-strict-benchmark.json`.
+
+## RC3 rerun
+
+The same isolated Windows workstation and workload were used after the receipt and timestamp corrections. Idle working set was 53.7 to 54.0 MiB. First-success timing tracked the first request within 0.3 ms. Delivery HTTP processing was 178.60, 347.93 and 213.60 ms for the 100-, 500- and 1,000-Bundle runs respectively.
+
+| Bundles | Accepted / rejected | Startup ms | First ingest ms | Warm ingest median / p95 ms | Retrieval median / p95 ms | Bundles/s | Peak MiB |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 100 / 0 | 745 | 14245 | 37.98 / 55.63 | 7.90 / 8.93 | 5.40 | 1065.4 |
+| 500 | 500 / 0 | 1228 | 12813 | 35.42 / 65.32 | 14.00 / 20.57 | 15.37 | 1001.7 |
+| 1000 | 1000 / 0 | 1662 | 23350 | 37.44 / 48.09 | 15.05 / 20.28 | 16.18 | 875.9 |
+
+All cold requests completed. The service health and the validator lifecycle remain distinct. The console shows submission in progress during initialization. The measured spread does not establish a speed improvement in model loading. Raw output is in `runtime/rc3-benchmark.json`.

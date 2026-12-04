@@ -5,3 +5,5 @@
 - Simulator payloads represent clinical notifications with a durable receipt. Real-world reconciliation, asynchronous network acknowledgments, multi-worker ownership, retention policies and tamper-evident audit storage remain outside scope.
 - Session tokens are held in memory in the console and sign-in is required after a full page reload. The API uses bearer tokens rather than ambient cookies.
 - Timeline admission is based on facility enrollment and treatment purpose. Patient-team assignments, emergency overrides and real-world consent laws remain outside scope. This project makes no regulatory compliance or certification claims.
+
+Consent gates the sender claim and the receiver receipt independently. A request whose claim preceded a later revocation can reach the receiver after that revocation. A rejected receipt alone cannot establish that no payload arrived. A damaged or contradictory receipt remains failed for manual review.

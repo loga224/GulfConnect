@@ -11,3 +11,5 @@ Run the following command with a synthetic export to verify ingestion over a tem
 
 
 Release audit evidence covers ADT A01, ORM O01 and ORU R01 collection exports from v1.0.0 commit `92e2d93999687a7e5fd831c8b6aa99754762b6d0`. Supply all three exports to `scripts.verify_fhirforge` to submit each through a separate facility and verify duplicate detection. `--validator-output` saves the original uploads and a gateway-generated Bundle for the official validator.
+
+The RC3 review also enrolled a separate alias for the synthetic ORU patient, reviewed the link, granted Observation consent, compared the returned resource with the original ORU export, and received a matching digest from the local Malaffi-inspired receiver.

@@ -8,4 +8,4 @@
 - [ ] Verify installation, production build and tests from a fresh detached checkout of the candidate.
 - [ ] Confirm the original working tree remains clean after verification.
 
-The exact-commit checkout results are recorded separately in `runtime/rc2-final-checkout.log`. Publish only after owner approval.
+The RC3 exact-commit checkout results are recorded separately in `runtime/rc3-detached.log`. Publish only after owner approval.

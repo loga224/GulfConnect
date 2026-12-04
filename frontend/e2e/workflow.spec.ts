@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 const credentials = JSON.parse(
   process.env.GULFCONNECT_TEST_CREDENTIALS ?? "{}",
 );
-async function login(page: Page, user: string) {
-  await page.goto("/");
+async function login(page: Page, user: string, reload = true) {
+  if (reload) await page.goto("/");
   await page.getByLabel("Username").fill(user);
   await page.getByLabel("Password").fill(credentials[user]);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -71,14 +71,12 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   await page.getByRole("button", { name: "Save consent decision" }).click();
   await expect(page.getByRole("cell", { name: "permitted" })).toBeVisible();
   await navigate(page, "Regional profiles");
-  const malaffi = page
-    .locator("section")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "MALAFFI-inspired profile",
-        exact: true,
-      }),
-    });
+  const malaffi = page.locator("section").filter({
+    has: page.getByRole("heading", {
+      name: "MALAFFI-inspired profile",
+      exact: true,
+    }),
+  });
   await malaffi.getByLabel("Failure mode").selectOption("unavailable");
   await malaffi.getByRole("button", { name: "Update simulator" }).click();
   await expect(malaffi.getByText(/Mode unavailable/)).toBeVisible();
@@ -125,6 +123,10 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   );
   await page.getByRole("button", { name: "Submit Bundle" }).click();
   await expect(page.getByText("Submission processed")).toBeVisible();
+  await navigate(page, "Data quality");
+  await expect(
+    page.getByRole("heading", { name: "Submission results" }),
+  ).toBeVisible();
   await navigate(page, "Exchange monitor");
   await page.getByLabel("Recipient facility ID").fill("abudhabi");
   await page.getByLabel("Resource type").selectOption("Observation");
@@ -180,7 +182,28 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   );
 
   await logout(page);
-  await login(page, "administrator");
+  await expect(
+    page.getByTestId("record-dubai-Observation-synth-1-glucose"),
+  ).toHaveCount(0);
+  await login(page, "administrator", false);
+  await expect(
+    page.getByTestId("record-dubai-Observation-synth-1-glucose"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Clinical exchange activity" }),
+  ).toBeVisible();
+  await navigate(page, "Users and roles");
+  await expect(
+    page.getByRole("heading", { name: "Accounts", exact: true }),
+  ).toBeVisible();
+  await navigate(page, "Exchange routing");
+  await expect(
+    page.getByRole("heading", { name: "Facility routing policies" }),
+  ).toBeVisible();
+  await navigate(page, "System health");
+  await expect(
+    page.getByRole("heading", { name: "Gateway status" }),
+  ).toBeVisible();
   await navigate(page, "Consent management");
   await page.getByLabel("Patient ID", { exact: true }).fill(target);
   await page.getByLabel("Source facility ID").fill("dubai");

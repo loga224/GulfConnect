@@ -756,6 +756,9 @@ def retry(delivery: Id, actor: Actor):
         row = exchange.details(db, delivery)
         if not row or (actor["role"] != "admin" and actor["facility"] != row["source"]):
             raise HTTPException(404, "delivery_not_available")
+        if row["status"] != "delivered" and exchange.reconcile_receipt(db, row):
+            current = exchange.details(db, delivery)
+            return {"id": delivery, "status": current["status"]}
         if (
             row["status"] not in {"failed", "denied"}
             or row["attempts"] >= exchange.MAX_ATTEMPTS

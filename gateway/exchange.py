@@ -158,34 +158,62 @@ async def receive(profile, delivery, signature, payload):
     raise HTTPException(*error)
 
 
-def recover_interrupted(db):
-    previous = db.execute(
-        """SELECT d.id,d.actor,d.source,r.profile,r.digest,r.stamp
-           FROM deliveries d JOIN receipts r ON r.delivery=d.id
-           WHERE d.status='sending'"""
-    ).fetchall()
-    for record in previous:
-        delivery = record["id"]
-        receipt = canonical(
+def reconcile_receipt(db, row, latency=None):
+    delivery = row["id"]
+    stored = db.execute(
+        "SELECT profile,digest,stamp FROM receipts WHERE delivery=?", (delivery,)
+    ).fetchone()
+    if stored is None:
+        return False
+    payload = row["payload"]
+    valid = (
+        row["attempts"] > 0
+        and payload is not None
+        and stored["profile"] == row["profile"]
+        and stored["digest"] == hashlib.sha256(payload.encode()).hexdigest()
+    )
+    status = "delivered" if valid else "failed"
+    detail = (
+        None if valid else "Persisted receipt does not match delivery; review required"
+    )
+    receipt = (
+        canonical(
             {
                 "receipt": delivery,
-                "profile": record["profile"],
-                "digest": record["digest"],
-                "received": record["stamp"],
+                "profile": stored["profile"],
+                "digest": stored["digest"],
+                "received": stored["stamp"],
             }
         )
+        if valid
+        else None
+    )
+    if (row["status"], row["detail"], row["receipt"]) != (status, detail, receipt):
         db.execute(
-            "UPDATE deliveries SET status='delivered',receipt=?,detail=NULL WHERE id=?",
-            (receipt, delivery),
+            """UPDATE deliveries SET status=?,receipt=?,detail=?,latency=COALESCE(?,latency)
+               WHERE id=?""",
+            (status, receipt, detail, latency, delivery),
         )
         audit(
             db,
-            {"username": record["actor"], "facility": record["source"]},
-            "delivery_recovered",
-            "delivered",
+            {"username": row["actor"], "facility": row["source"]},
+            "delivery_reconciled" if latency is None else "delivery_attempt",
+            status,
             delivery,
+            detail,
             correlation=delivery,
         )
+    return True
+
+
+def recover_interrupted(db):
+    previous = db.execute(
+        """SELECT d.*,p.payload FROM deliveries d JOIN receipts r ON r.delivery=d.id
+           LEFT JOIN resources p ON (p.facility,p.type,p.id)=(d.source,d.type,d.resource)
+           WHERE d.status<>'delivered'"""
+    ).fetchall()
+    for row in previous:
+        reconcile_receipt(db, row)
     db.execute(
         "UPDATE deliveries SET status='pending' WHERE status='sending' AND attempts<?",
         (MAX_ATTEMPTS,),
@@ -199,6 +227,8 @@ async def run(delivery, port):
     with connect(True) as db:
         row = details(db, delivery)
         if not row or row["status"] != "pending":
+            return
+        if reconcile_receipt(db, row):
             return
         actor = {"username": row["actor"], "facility": row["source"]}
         access, reason, policy = allowed(db, row)
@@ -223,7 +253,6 @@ async def run(delivery, port):
             (delivery,),
         )
     start = time.perf_counter()
-    receipt = None
     try:
         async with httpx.AsyncClient(
             trust_env=False, follow_redirects=False, timeout=row["timeout"]
@@ -246,7 +275,10 @@ async def run(delivery, port):
                         ) == (delivery, row["profile"], expected) and isinstance(
                             body.get("received"), str
                         ):
-                            status, detail, receipt = "delivered", None, canonical(body)
+                            status, detail = (
+                                "failed",
+                                "Simulator acknowledgment has no matching persisted receipt",
+                            )
                         else:
                             detail = "Invalid simulator receipt"
                     elif isinstance(body.get("detail"), str) and body["detail"] in {
@@ -270,10 +302,14 @@ async def run(delivery, port):
                             status = "denied"
     except (httpx.HTTPError, ValueError):
         status, detail = "failed", "Transport failure or ambiguous remote outcome"
+    latency = (time.perf_counter() - start) * 1000
     with connect(True) as db:
+        current = details(db, delivery)
+        if current and reconcile_receipt(db, current, latency):
+            return
         db.execute(
-            "UPDATE deliveries SET status=?,detail=?,receipt=?,latency=? WHERE id=?",
-            (status, detail, receipt, (time.perf_counter() - start) * 1000, delivery),
+            "UPDATE deliveries SET status=?,detail=?,receipt=NULL,latency=? WHERE id=?",
+            (status, detail, latency, delivery),
         )
         audit(
             db,

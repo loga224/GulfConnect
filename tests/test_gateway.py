@@ -10,12 +10,17 @@ from gateway.demo import bundle
 from gateway.main import app
 
 
+class AuthorizationHeader(dict):
+    def __repr__(self):
+        return "<temporary authorization header>"
+
+
 def sign_in(client, credentials, username):
     response = client.post(
         "/api/login", json={"username": username, "password": credentials[username]}
     )
     assert response.status_code == 200, response.text
-    return {"Authorization": "Bearer " + response.json()["token"]}
+    return AuthorizationHeader(Authorization="Bearer " + response.json()["token"])
 
 
 def seed_keys():

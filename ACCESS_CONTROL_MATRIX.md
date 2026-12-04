@@ -25,3 +25,5 @@
 Public endpoints are health, OpenAPI, and login. A separate ephemeral simulator credential is required for receiver endpoints. Grants apply to complete authorized resources, including any identifiers present within them. Historical receipts remain operational records after revocation. Failed and denied deliveries are visible to their source and authorized administrators or auditors, with no inbound visibility for an unrelated recipient facility.
 
 The read matrix and mutation-denial matrix are exercised in `tests/test_release_audit.py`. Context and condition checks are exercised by the retrieval, consent, and delivery scenarios.
+
+A retry can reconcile an already committed matching receipt for an authorized operator. This records a historical outcome and does not initiate transmission. A mismatched receipt remains failed for review.

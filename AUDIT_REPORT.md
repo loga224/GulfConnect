@@ -24,3 +24,7 @@ Scope covers the local synthetic-data gateway, its React console, SQLite state, 
 The standards mapping distinguishes public UAE documentation from project rules. The simulator profiles are illustrative, including their routing, validation and consent rules. [Standards mapping](docs/STANDARDS_REFERENCES.md) · [Regional profiles](docs/REGIONAL_PROFILES.md)
 
 See the [defect resolution report](DEFECT_RESOLUTION_REPORT.md), [test report](TEST_REPORT.md), [security review](SECURITY_REVIEW.md) and [release checklist](RELEASE_CHECKLIST.md).
+
+## RC3 final review
+
+RC2 was backed up before the review. The final review added red-to-green evidence for mismatched and stranded receipt records and impossible Gregorian dates. It also exercised independent three-facility identity traversal, strict numeric representations, and the consent dispatch boundary. See the final acceptance report on the primary branch for the release decision.

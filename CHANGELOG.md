@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-rc.3
+
+- Verify durable receipt evidence before reconciling sender state and prevent a confirmed receipt from causing a repeat send.
+- Reject impossible calendar dates in supported FHIR temporal fields before persistence.
+- Expand adversarial acceptance checks and add the technical interview guide.
+
 ## 0.1.0-rc.2
 
 - Invalidate facility sessions on disablement and recheck clinical sessions at the database boundary.
