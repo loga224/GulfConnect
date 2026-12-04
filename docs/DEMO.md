@@ -13,3 +13,17 @@ The initial dataset loads three fictional hospitals, thirteen source patient enr
 To rebuild the default demo database, stop the gateway and run `.venv\Scripts\python.exe -m gateway.demo --reset`. Follow the typed confirmation prompt. Newly generated account passwords replace the prior demo credentials.
 
 For a timed interview version of this walkthrough, see the [five-minute demo](../INTERVIEW_GUIDE.md). Use a fresh synthetic database so the expected identity links and consent transitions are available to demonstrate.
+
+## Live intake before the five-minute walkthrough
+
+To start with empty clinical data, choose a new demo database in the same PowerShell session. Run setup first to install prerequisites. Use a separate PowerShell window with the same database path for the server and choose another port if you already have the demo running.
+
+```powershell
+$env:GULFCONNECT_DB = Join-Path (Get-Location) 'runtime/portfolio-demo.sqlite3'
+.venv\Scripts\python.exe -m gateway.demo --empty
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launch.ps1
+```
+
+Keep the generated passwords off screen. In Postman or local Swagger at http://127.0.0.1:8765/docs, call `POST /api/login` as `api-dubai` and use its bearer token for `POST /api/submissions` with [lab-bundle.json](../fixtures/lab-bundle.json). Repeat with `api-abudhabi` and [patient-enrollment.json](../fixtures/patient-enrollment.json). Expect HTTP 200 with `accepted` for each new submission. Then follow steps 2–7 above to link, grant, retrieve, deliver, inspect the receipt, revoke and review the audit trail. The first validation can take about 23 seconds on the benchmark machine. Revocation affects future unauthorized operations and cannot recall bytes already transmitted.
+
+For the FHIRForge demonstration, export a synthetic ADT, ORM or ORU collection Bundle and submit it under a facility account. Use a fresh environment or distinct resource IDs to avoid intentional duplicate detection. [FHIRForge integration](FHIRFORGE_INTEGRATION.md)
