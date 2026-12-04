@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const credentials = JSON.parse(
@@ -69,6 +70,18 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   await page.getByLabel("Consent state").selectOption("permitted");
   await page.getByRole("button", { name: "Save consent decision" }).click();
   await expect(page.getByRole("cell", { name: "permitted" })).toBeVisible();
+  await navigate(page, "Regional profiles");
+  const malaffi = page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "MALAFFI-inspired profile",
+        exact: true,
+      }),
+    });
+  await malaffi.getByLabel("Failure mode").selectOption("unavailable");
+  await malaffi.getByRole("button", { name: "Update simulator" }).click();
+  await expect(malaffi.getByText(/Mode unavailable/)).toBeVisible();
   await logout(page);
   await login(page, "engineer-dubai");
   await navigate(page, "Data submission");
@@ -95,7 +108,7 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   await page.getByLabel("Bundle JSON").fill(JSON.stringify(payload));
   await page.getByRole("button", { name: "Submit Bundle" }).click();
   await expect(page.getByText("Submission processed")).toBeVisible({
-    timeout: 30000,
+    timeout: 55000,
   });
   const uploaded = structuredClone(payload);
   uploaded.entry[0].fullUrl =
@@ -121,6 +134,23 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   await expect(async () => {
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(
+      page.getByRole("cell", { name: "failed", exact: true }),
+    ).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 7000 });
+  await logout(page);
+  await login(page, "administrator");
+  await navigate(page, "Regional profiles");
+  await malaffi.getByLabel("Failure mode").selectOption("healthy");
+  await malaffi.getByRole("button", { name: "Update simulator" }).click();
+  await expect(malaffi.getByText(/Mode healthy/)).toBeVisible();
+  await logout(page);
+  await login(page, "engineer-dubai");
+  await navigate(page, "Exchange monitor");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+
+  await expect(async () => {
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(
       page.getByRole("cell", { name: "delivered", exact: true }),
     ).toBeVisible({ timeout: 700 });
   }).toPass({ timeout: 7000 });
@@ -137,6 +167,18 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   await expect(
     page.getByText(/GulfConnect Demo Hospital Dubai/).first(),
   ).toBeVisible();
+  const observation = page.getByTestId(
+    "record-dubai-Observation-synth-1-glucose",
+  );
+  await observation.getByText("FHIR resource", { exact: true }).click();
+  const download = page.waitForEvent("download");
+  await observation.getByRole("button", { name: "Download FHIR JSON" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("Observation-synth-1-glucose.json");
+  expect(await readFile((await file.path())!, "utf8")).toContain(
+    '"value":98.125',
+  );
+
   await logout(page);
   await login(page, "administrator");
   await navigate(page, "Consent management");
@@ -171,5 +213,35 @@ test("facility, identity, restricted exchange, retry visibility and responsive s
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  await logout(page);
+});
+
+test("tablet audit export and read-only navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await login(page, "auditor");
+  await navigate(page, "Audit logs");
+  await expect(
+    page.getByRole("button", { name: "Data submission", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Users and roles", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("cell", { name: "auditor", exact: true }).first(),
+  ).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON", exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("gulfconnect-audit.json");
+  const exported = JSON.parse(await readFile((await file.path())!, "utf8"));
+  expect(
+    exported.some(
+      (row: { actor: string; action: string }) =>
+        row.actor === "auditor" && row.action === "login",
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(820);
   await logout(page);
 });

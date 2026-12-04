@@ -37,17 +37,22 @@ def principal(
     token = credentials.credentials if credentials else ""
     if 30 <= len(token) <= 128:
         with connect() as db:
-            row = db.execute(
-                """SELECT a.username,a.role,a.facility FROM sessions s JOIN accounts a USING(username)
-                             LEFT JOIN facilities f ON a.facility=f.id WHERE s.token=? AND s.expires>?
-                             AND a.enabled=1 AND (a.facility IS NULL OR f.enabled=1)""",
-                (digest(token), time.time()),
-            ).fetchone()
-        if row:
-            return dict(row)
+            actor = active_session(db, token)
+        if actor:
+            return actor
     raise HTTPException(
         401, "authentication_required", headers={"WWW-Authenticate": "Bearer"}
     )
+
+
+def active_session(db, token):
+    row = db.execute(
+        """SELECT a.username,a.role,a.facility FROM sessions s JOIN accounts a USING(username)
+           LEFT JOIN facilities f ON a.facility=f.id WHERE s.token=? AND s.expires>?
+           AND a.enabled=1 AND (a.facility IS NULL OR f.enabled=1)""",
+        (digest(token), time.time()),
+    ).fetchone()
+    return dict(row) if row else None
 
 
 def require(actor, *roles):

@@ -8,3 +8,6 @@ FHIRForge transaction exports with conditional writes are outside the GulfConnec
 Run the following command with a synthetic export to verify ingestion over a temporary loopback gateway.
 
     .venv\Scripts\python.exe -m scripts.verify_fhirforge PATH_TO_ORU-R01.json
+
+
+Release audit evidence covers ADT A01, ORM O01 and ORU R01 collection exports from v1.0.0 commit `92e2d93999687a7e5fd831c8b6aa99754762b6d0`. Supply all three exports to `scripts.verify_fhirforge` to submit each through a separate facility and verify duplicate detection. `--validator-output` saves the original uploads and a gateway-generated Bundle for the official validator.

@@ -373,7 +373,16 @@ function App() {
     setMessage("");
     try {
       const result = await fn();
-      setMessage(notify);
+      if (
+        typeof result === "object" &&
+        result !== null &&
+        "status" in result &&
+        result.status === "denied"
+      ) {
+        setError("Current consent or routing policy denied the delivery.");
+      } else {
+        setMessage(notify);
+      }
       await refresh();
       return result;
     } catch (e) {
@@ -421,13 +430,13 @@ function App() {
       if (request === patientRequest.current) setError(String(e));
     }
   }
-  function exportAudit() {
+  function downloadJson(content: string, filename: string) {
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      new Blob([content], { type: "application/json" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = "gulfconnect-audit.json";
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -845,7 +854,10 @@ function App() {
                   ) : details.length ? (
                     <ol className="timeline">
                       {details.map((r: Row) => (
-                        <li key={r.facility + r.type + r.id}>
+                        <li
+                          key={r.facility + r.type + r.id}
+                          data-testid={`record-${r.facility}-${r.type}-${r.id}`}
+                        >
                           <div>
                             <strong>{r.type}</strong>
                             {r.summary && <span> · {r.summary}</span>}
@@ -855,6 +867,31 @@ function App() {
                             <details>
                               <summary>FHIR resource</summary>
                               <Json data={r.payload_json} />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadJson(
+                                    r.payload_json,
+                                    r.type + "-" + r.id + ".json",
+                                  )
+                                }
+                              >
+                                Download FHIR JSON
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void act(
+                                    () =>
+                                      navigator.clipboard.writeText(
+                                        r.payload_json,
+                                      ),
+                                    "FHIR JSON copied",
+                                  )
+                                }
+                              >
+                                Copy FHIR JSON
+                              </button>
                             </details>
                           </div>
                         </li>
@@ -1007,6 +1044,7 @@ function App() {
                         field("mode", "Failure mode", [
                           "healthy",
                           "unavailable",
+                          "rate_limited",
                           "timeout",
                         ]),
                         field(
@@ -1314,7 +1352,15 @@ function App() {
                 </label>
                 <button>Apply filters</button>
                 {data && (
-                  <button type="button" onClick={exportAudit}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadJson(
+                        JSON.stringify(data, null, 2),
+                        "gulfconnect-audit.json",
+                      )
+                    }
+                  >
                     Export JSON
                   </button>
                 )}

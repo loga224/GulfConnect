@@ -12,11 +12,16 @@ from gateway.db import ROOT
 from gateway.demo import setup
 
 
+class DemoCredentials(dict):
+    def __repr__(self):
+        return "<temporary synthetic demo credentials>"
+
+
 @pytest.fixture
 def demo(tmp_path, monkeypatch):
     location = tmp_path / "demo.sqlite3"
     monkeypatch.setenv("GULFCONNECT_DB", str(location))
-    return setup()
+    return DemoCredentials(setup())
 
 
 @contextmanager

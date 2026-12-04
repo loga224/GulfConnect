@@ -15,7 +15,15 @@ from pydantic import AwareDatetime, BaseModel, Field
 from . import clinical, exchange
 from .db import ROOT, audit, connect, initialize, rows
 from .policy import decision, enrolled, members
-from .security import Login, digest, login, password_hash, principal, require
+from .security import (
+    Login,
+    active_session,
+    digest,
+    login,
+    password_hash,
+    principal,
+    require,
+)
 
 PORT = int(os.environ.get("GULFCONNECT_PORT", "8765"))
 
@@ -24,12 +32,7 @@ PORT = int(os.environ.get("GULFCONNECT_PORT", "8765"))
 async def lifespan(app):
     initialize()
     with connect(True) as db:
-        db.execute(
-            "UPDATE deliveries SET status='pending' WHERE status='sending' AND attempts<3"
-        )
-        db.execute(
-            "UPDATE deliveries SET status='failed', detail='Interrupted delivery exhausted attempt budget' WHERE status='sending'"
-        )
+        exchange.recover_interrupted(db)
     task = asyncio.create_task(exchange.worker(PORT))
     try:
         yield
@@ -107,7 +110,7 @@ class RoutePolicy(BaseModel):
 
 
 class AdapterUpdate(BaseModel):
-    mode: Literal["healthy", "unavailable", "timeout"]
+    mode: Literal["healthy", "unavailable", "rate_limited", "timeout"]
     timeout: float = Field(ge=0.2, le=5, allow_inf_nan=False)
     resources: list[Id] | None = Field(default=None, min_length=1, max_length=10)
 
@@ -183,6 +186,7 @@ def health():
         "status": "ready",
         "profile": "synthetic-local",
         "fhir": "R4 exchange subset",
+        "validation": clinical.validation_state(),
     }
 
 
@@ -240,6 +244,11 @@ def facility_settings(facility: Id, body: FacilityUpdate, actor: Actor):
         )
         if not result.rowcount:
             raise HTTPException(404, "facility_not_found")
+        if not body.enabled:
+            db.execute(
+                "DELETE FROM sessions WHERE username IN (SELECT username FROM accounts WHERE facility=?)",
+                (facility,),
+            )
         audit(db, actor, "facility_update", "accepted", facility)
     return body
 
@@ -280,7 +289,9 @@ def account(body: Account, actor: Actor):
     import secrets
 
     require(actor, "admin")
-    if body.role in {"engineer", "clinician", "facility"} and not body.facility:
+    if (body.role in {"engineer", "clinician", "facility"} and not body.facility) or (
+        body.role == "admin" and body.facility
+    ):
         raise HTTPException(422, "facility_required")
     password = secrets.token_urlsafe(24)
     with connect(True) as db:
@@ -299,6 +310,7 @@ def account_permissions(username: Id, body: AccountUpdate, actor: Actor):
         username != body.username
         or username == actor["username"]
         or (body.role in {"engineer", "clinician", "facility"} and not body.facility)
+        or (body.role == "admin" and body.facility)
     ):
         raise HTTPException(422, "invalid_account_update")
     with connect(True) as db:
@@ -331,7 +343,11 @@ def account_permissions(username: Id, body: AccountUpdate, actor: Actor):
 async def ingest(request: Request, actor: Actor):
     require(actor, "engineer", "facility")
     raw = await request.body()
-    result = await asyncio.to_thread(clinical.submit, actor, raw)
+    token = request.headers["authorization"].split(None, 1)[1]
+    try:
+        result = await asyncio.to_thread(clinical.submit, actor, raw, token)
+    except clinical.SubmissionSessionInvalid:
+        raise HTTPException(401, "authentication_required") from None
     return JSONResponse(result, 422 if result["status"] == "rejected" else 200)
 
 
@@ -441,6 +457,17 @@ def link(body: Link, actor: Actor):
         source, target = clinical.root(db, body.source), clinical.root(db, body.target)
         if source == target or not members(db, source) or not members(db, target):
             raise HTTPException(409, "invalid_identity_link")
+        births = {
+            db.execute("SELECT birth FROM patients WHERE id=?", (key,)).fetchone()[0]
+            for key in (source, target)
+        } - {None}
+        if len(births) > 1:
+            raise HTTPException(409, "identity_birth_date_conflict")
+        if births:
+            db.execute(
+                "UPDATE patients SET birth=COALESCE(birth,?) WHERE id=?",
+                (next(iter(births)), target),
+            )
         for key in [*members(db, source), *members(db, target)]:
             if db.execute("SELECT 1 FROM consents WHERE patient=?", (key,)).fetchone():
                 raise HTTPException(
@@ -467,12 +494,20 @@ def clinical_summary(payload):
 
 @app.get("/api/patients/{patient}/records")
 def timeline(
-    patient: Id, actor: Actor, purpose: str = Query("treatment", max_length=40)
+    patient: Id,
+    request: Request,
+    actor: Actor,
+    purpose: str = Query("treatment", max_length=40),
 ):
     require(actor, "clinician", "facility")
     granted = []
     correlation = str(uuid4())
     with connect(True) as db:
+        if (
+            active_session(db, request.headers["authorization"].split(None, 1)[1])
+            != actor
+        ):
+            raise HTTPException(401, "authentication_required")
         visible = enrolled(db, patient, actor["facility"])
         if not visible:
             audit(
@@ -511,7 +546,9 @@ def timeline(
                 )
                 if ok:
                     r["payload_json"] = r["payload"]
-                    r["payload"] = clinical.json.loads(r["payload"], use_decimal=True)
+                    r["payload"] = clinical.json.loads(
+                        r["payload"], parse_float=clinical.ClinicalDecimal
+                    )
                     r["summary"] = clinical_summary(r["payload"])
                     granted.append(r)
     if not visible:
@@ -646,7 +683,7 @@ def deliveries(actor: Actor, outcome: str = Query("", max_length=40)):
     with connect() as db:
         return rows(
             db,
-            """SELECT * FROM deliveries WHERE (? IS NULL OR source=? OR recipient=?) AND (?='' OR status=?)
+            """SELECT * FROM deliveries WHERE (? IS NULL OR source=? OR (recipient=? AND status='delivered')) AND (?='' OR status=?)
                        ORDER BY rowid DESC LIMIT 200""",
             (actor["facility"], actor["facility"], actor["facility"], outcome, outcome),
         )
@@ -691,8 +728,25 @@ def route(body: Route, actor: Actor):
                 actor["username"],
             ),
         )
-        audit(db, actor, "route_queued", "accepted", key, correlation=key)
-    return {"id": key, "status": "pending"}
+        row = exchange.details(db, key)
+        allowed, reason, version = exchange.allowed(db, row)
+        status = "pending" if allowed else "denied"
+        if not allowed:
+            db.execute(
+                "UPDATE deliveries SET status='denied',detail=? WHERE id=?",
+                (reason, key),
+            )
+        audit(
+            db,
+            actor,
+            "route_queued",
+            "accepted" if allowed else "denied",
+            key,
+            reason,
+            version,
+            key,
+        )
+    return {"id": key, "status": status}
 
 
 @app.post("/api/deliveries/{delivery}/retry", status_code=202)
@@ -707,11 +761,23 @@ def retry(delivery: Id, actor: Actor):
             or row["attempts"] >= exchange.MAX_ATTEMPTS
         ):
             raise HTTPException(409, "delivery_not_retryable")
+        allowed, reason, version = exchange.allowed(db, row)
+        status = "pending" if allowed else "denied"
         db.execute(
-            "UPDATE deliveries SET status='pending',detail=NULL WHERE id=?", (delivery,)
+            "UPDATE deliveries SET status=?,detail=? WHERE id=?",
+            (status, None if allowed else reason, delivery),
         )
-        audit(db, actor, "delivery_retry", "accepted", delivery, correlation=delivery)
-    return {"id": delivery, "status": "pending"}
+        audit(
+            db,
+            actor,
+            "delivery_retry",
+            "accepted" if allowed else "denied",
+            delivery,
+            reason,
+            version,
+            delivery,
+        )
+    return {"id": delivery, "status": status}
 
 
 @app.post("/simulators/{profile}/{delivery}")
@@ -753,7 +819,10 @@ def dashboard(actor: Actor):
             ),
             "Patients": (
                 "patients",
-                "linked_to IS NULL AND (? IS NULL OR id IN (SELECT COALESCE(p.linked_to,p.id) FROM patients p JOIN identities i ON i.patient=p.id WHERE i.facility=?))",
+                """linked_to IS NULL AND (? IS NULL OR id IN (WITH RECURSIVE scope(id) AS (
+                    SELECT patient FROM identities WHERE facility=?
+                    UNION SELECT p.linked_to FROM patients p JOIN scope s USING(id) WHERE p.linked_to IS NOT NULL
+                ) SELECT id FROM scope))""",
                 (facility, facility),
             ),
             "Clinical resources": (
@@ -775,7 +844,7 @@ def dashboard(actor: Actor):
         ]:
             queries[label] = (
                 "deliveries",
-                "(? IS NULL OR source=? OR recipient=?) AND status=?",
+                "(? IS NULL OR source=? OR (recipient=? AND status='delivered')) AND status=?",
                 (facility, facility, facility, status),
             )
         for label, status in [
@@ -795,7 +864,7 @@ def dashboard(actor: Actor):
         }
         volume = rows(
             db,
-            "SELECT profile,count(*) AS count FROM deliveries WHERE (? IS NULL OR source=? OR recipient=?) GROUP BY profile",
+            "SELECT profile,count(*) AS count FROM deliveries WHERE (? IS NULL OR source=? OR (recipient=? AND status='delivered')) GROUP BY profile",
             (facility, facility, facility),
         )
         latency = db.execute(
@@ -804,7 +873,7 @@ def dashboard(actor: Actor):
         ).fetchone()[0]
         recent = rows(
             db,
-            "SELECT id,profile,status,created FROM deliveries WHERE (? IS NULL OR source=? OR recipient=?) ORDER BY rowid DESC LIMIT 8",
+            "SELECT id,profile,status,created FROM deliveries WHERE (? IS NULL OR source=? OR (recipient=? AND status='delivered')) ORDER BY rowid DESC LIMIT 8",
             (facility, facility, facility),
         )
         distribution = rows(

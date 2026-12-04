@@ -359,10 +359,27 @@ def test_restart_recovers_interrupted_http_delivery(demo):
         db.execute("""INSERT INTO deliveries(id,source,recipient,type,resource,profile,actor,status,attempts)
                    VALUES ('restart-fixture','dubai','abudhabi','Observation','synth-1-glucose',
                    'malaffi','engineer-dubai','sending',1)""")
+        db.execute("""INSERT INTO deliveries(id,source,recipient,type,resource,profile,actor,status,attempts)
+                     VALUES ('ack-before-restart','dubai','abudhabi','DiagnosticReport','synth-1-report',
+                     'malaffi','engineer-dubai','sending',3)""")
+        payload = db.execute("""SELECT payload FROM resources
+                              WHERE facility='dubai' AND type='DiagnosticReport' AND id='synth-1-report'""").fetchone()[
+            0
+        ]
+        from hashlib import sha256
+
+        db.execute(
+            "INSERT INTO receipts(delivery,profile,digest) VALUES ('ack-before-restart','malaffi',?)",
+            (sha256(payload.encode()).hexdigest(),),
+        )
     with serve(demo) as (client, credentials):
         admin = sign_in(client, credentials, "administrator")
         result = poll(client, admin, "restart-fixture", "delivered")
         assert result["attempts"] == 2 and "restart-fixture" in result["receipt"]
+        confirmed = poll(client, admin, "ack-before-restart", "delivered")
+        assert (
+            confirmed["attempts"] == 3 and "ack-before-restart" in confirmed["receipt"]
+        )
         with connect() as db:
             assert (
                 db.execute(

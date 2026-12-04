@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-rc.2
+
+- Invalidate facility sessions on disablement and recheck clinical sessions at the database boundary.
+- Enforce consent at queue, retry, send and receipt boundaries. Scope inbound operational metadata to completed deliveries.
+- Confirm payload digests, reconcile interrupted receipts and cover 429, 503 and bounded retry.
+- Preserve fixed-point clinical quantities across the API and resource download.
+- Expand role, identity, clinical integrity and browser regression coverage and add release audit reports.
+
 ## 0.1.0 — Local candidate
 
 - Added a synthetic facility registry and facility-scoped authentication.

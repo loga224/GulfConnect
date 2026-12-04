@@ -1,12 +1,15 @@
 import hashlib
 import re
 import time
+from decimal import Decimal, InvalidOperation
+from threading import Lock
 from uuid import uuid4
 
 import simplejson as json
 from pydantic import ValidationError
 
 from .db import audit, connect
+from .security import active_session
 
 FIELDS = {
     "Encounter": "subject",
@@ -21,6 +24,40 @@ FIELDS = {
 TYPES = set(FIELDS) | {"Patient", "Organization", "Practitioner"}
 LOCAL = "https://gulfconnect.example/id/mrn"
 SHARED = "https://gulfconnect.example/id/synthetic-national"
+
+
+_model_lock = Lock()
+_bundle_model = None
+_validation_state = "cold"
+
+
+def validation_state():
+    return _validation_state
+
+
+def bundle_model():
+    global _bundle_model, _validation_state
+    with _model_lock:
+        if _bundle_model is None:
+            _validation_state = "loading"
+            try:
+                from fhircraft import R4
+
+                _bundle_model = R4.Bundle
+            except Exception:
+                _validation_state = "failed"
+                raise
+            _validation_state = "ready"
+        return _bundle_model
+
+
+class SubmissionSessionInvalid(Exception):
+    pass
+
+
+class ClinicalDecimal(Decimal):
+    def __str__(self):
+        return format(self, "f")
 
 
 class Rejection(ValueError):
@@ -50,17 +87,36 @@ def nodes(value):
             yield from nodes(child)
 
 
+def check_numeric(value):
+    if isinstance(value, Decimal):
+        decimal = value.as_tuple()
+        if (
+            not value.is_finite()
+            or len(decimal.digits) > 100
+            or abs(decimal.exponent) > 100
+            or abs(value.adjusted()) > 100
+        ):
+            raise Rejection("Clinical decimal exceeds supported precision or scale")
+    elif type(value) is int and value.bit_length() > 333:
+        raise Rejection("Clinical integer exceeds supported range")
+    elif isinstance(value, list):
+        for item in value:
+            check_numeric(item)
+
+
 def parse(raw):
     try:
-        bundle = json.loads(raw.decode(), use_decimal=True, object_pairs_hook=unique)
-    except (ValueError, RecursionError) as exc:
+        bundle = json.loads(
+            raw.decode(), parse_float=ClinicalDecimal, object_pairs_hook=unique
+        )
+    except (ValueError, RecursionError, InvalidOperation) as exc:
         raise Rejection("Invalid JSON") from exc
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         raise Rejection("FHIR Bundle required")
     entries = bundle.get("entry")
     if not isinstance(entries, list) or not 1 <= len(entries) <= 100:
         raise Rejection("Expected 1–100 Bundle entries")
-    if bundle.get("type") not in {"collection", "transaction"}:
+    if bundle.get("type") not in ("collection", "transaction"):
         raise Rejection("Unsupported Bundle type")
     aliases = {}
     for entry in entries:
@@ -85,10 +141,9 @@ def parse(raw):
         if bundle["type"] == "collection" and "request" in entry:
             raise Rejection("Unexpected resource request")
     try:
-        from fhircraft import R4
-
-        R4.Bundle.model_validate(bundle)
         for node in nodes(bundle):
+            for value in node.values():
+                check_numeric(value)
             if any(value is None for value in node.values()):
                 raise Rejection("FHIR properties cannot contain JSON null")
             if (
@@ -102,9 +157,15 @@ def parse(raw):
                 and node["reference"] not in aliases
             ):
                 raise Rejection("Unresolved resource reference")
+        bundle_model().model_validate(bundle)
     except ValidationError as exc:
         issues = [
-            ".".join(map(str, e["loc"])) + " (" + e["type"] + ")"
+            ".".join(
+                map(str, e["loc"][:-1] if e["type"] == "extra_forbidden" else e["loc"])
+            )
+            + " ("
+            + e["type"]
+            + ")"
             for e in exc.errors()[:8]
         ]
         raise Rejection("Resource structure: " + ", ".join(issues)) from exc
@@ -172,6 +233,8 @@ def identity(db, facility, resource):
         ).fetchone()[0]
         if birth and existing and existing != birth:
             raise Rejection("Conflicting patient birth date")
+        if birth and not existing:
+            db.execute("UPDATE patients SET birth=? WHERE id=?", (birth, patient))
     else:
         patient = str(uuid4())
         name = next(iter(resource.get("name", [])), {})
@@ -266,7 +329,7 @@ def terminology_note(bundle):
     return None
 
 
-def submit(actor, raw):
+def submit(actor, raw, token=None):
     started = time.perf_counter()
     key = str(uuid4())
     fingerprint = hashlib.sha256(raw).hexdigest()
@@ -278,6 +341,8 @@ def submit(actor, raw):
     except Rejection as exc:
         parse_error = str(exc)
     with connect(True) as db:
+        if token is not None and active_session(db, token) != actor:
+            raise SubmissionSessionInvalid
         db.execute("SAVEPOINT ingestion")
         try:
             if parse_error:

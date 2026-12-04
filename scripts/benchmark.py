@@ -61,7 +61,12 @@ def main():
                     "state": "permitted",
                 },
             ).raise_for_status()
+            if size < 2:
+                parser.error("Each workload must contain at least two Bundles")
             ingest, reads, maximum = [], [], idle
+            failed = 0
+            first_success = None
+            first_request_ms = None
             started = time.perf_counter()
             for index in range(10000, 10000 + size):
                 content = canonical(bundle(index)).encode()
@@ -69,10 +74,17 @@ def main():
                 response = client.post(
                     "/api/submissions", content=content, headers=engineer
                 )
-                response.raise_for_status()
-                ingest.append((time.perf_counter() - before) * 1000)
+                finished = time.perf_counter()
+                if first_request_ms is None:
+                    first_request_ms = (finished - before) * 1000
+                if response.is_success and response.json().get("status") == "accepted":
+                    if first_success is None:
+                        first_success = (finished - started) * 1000
+                    ingest.append((finished - before) * 1000)
+                else:
+                    failed += 1
                 maximum = max(maximum, process.memory_info().rss)
-            throughput = size / (time.perf_counter() - started)
+            throughput = len(ingest) / (time.perf_counter() - started)
             for _ in range(40):
                 before = time.perf_counter()
                 response = client.get(
@@ -114,8 +126,13 @@ def main():
                         / 2**20,
                         2,
                     ),
-                    "first_ingest_ms": round(ingest[0], 2),
-                    "ingest": percentile(ingest),
+                    "accepted": len(ingest),
+                    "failed": failed,
+                    "first_success_after_workload_start_ms": round(first_success, 2)
+                    if first_success is not None
+                    else None,
+                    "first_ingest_ms": round(first_request_ms, 2),
+                    "warm_ingest": percentile(ingest[1:]) if len(ingest) > 1 else None,
                     "retrieval": percentile(reads),
                     "delivery_http_ms": round(row["latency"], 2),
                     "submissions_per_sec": round(throughput, 2),

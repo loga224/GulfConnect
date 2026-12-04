@@ -30,3 +30,8 @@ npm.cmd --prefix frontend audit
 The test and benchmark harnesses create isolated temporary SQLite databases. Run the benchmark separately. The bundle fixtures and [FHIRForge instructions](docs/FHIRFORGE_INTEGRATION.md) show supported data inputs. Swagger is served locally at `/docs`.
 
 GulfConnect is licensed under MIT. It targets local synthetic demonstrations and makes no official UAE conformance or certification claims. See [limitations](docs/LIMITATIONS.md).
+
+
+## Release audit
+
+The [audit report](AUDIT_REPORT.md) covers requirement status, fixes and remaining gaps for the local release candidate. Check `/api/health` for service availability and the validator lifecycle. A cold process starts serving the console while its R4 validation models remain unloaded. The first clinical submission initializes the models.
