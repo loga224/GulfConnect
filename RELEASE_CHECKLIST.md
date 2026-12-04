@@ -8,4 +8,4 @@
 - [ ] Verify installation, production build and tests from a fresh detached checkout of the candidate.
 - [ ] Confirm the original working tree remains clean after verification.
 
-The last two checks are recorded outside the candidate commit in `runtime/rc2-detached-verification.log` so that the checked-out commit stays identical to the candidate. Publish only after owner approval.
+The last two checks are recorded outside the candidate commit in `runtime/rc2-release-verification.log` so that the checked-out commit stays identical to the candidate. Publish only after owner approval.

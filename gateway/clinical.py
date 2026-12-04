@@ -104,6 +104,23 @@ def check_numeric(value):
             check_numeric(item)
 
 
+def check_primitive_types(source, validated):
+    """Prevent model coercion from accepting a non-FHIR JSON primitive."""
+    if isinstance(source, dict) and isinstance(validated, dict):
+        for key, value in source.items():
+            if key in validated:
+                check_primitive_types(value, validated[key])
+    elif isinstance(source, list) and isinstance(validated, list):
+        for value, typed in zip(source, validated):
+            check_primitive_types(value, typed)
+    elif type(validated) in {bool, int}:
+        if type(source) is not type(validated):
+            raise Rejection("FHIR boolean or integer has an invalid JSON type")
+    elif isinstance(validated, (Decimal, float)):
+        if type(source) is not int and not isinstance(source, Decimal):
+            raise Rejection("FHIR decimal must be a JSON number")
+
+
 def parse(raw):
     try:
         bundle = json.loads(
@@ -157,7 +174,8 @@ def parse(raw):
                 and node["reference"] not in aliases
             ):
                 raise Rejection("Unresolved resource reference")
-        bundle_model().model_validate(bundle)
+        model = bundle_model().model_validate(bundle)
+        check_primitive_types(bundle, model.model_dump(mode="python", by_alias=True))
     except ValidationError as exc:
         issues = [
             ".".join(

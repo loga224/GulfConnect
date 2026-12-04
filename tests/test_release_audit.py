@@ -268,7 +268,10 @@ def test_invalid_envelope_and_atomic_rejection(demo):
         malformed["type"] = []
         extra = bundle(302)
         extra["entry"].extend(bundle(303, clinical=False)["entry"])
+        quoted = bundle(302)
+        quoted["entry"][2]["resource"]["valueQuantity"]["value"] = "13.400"
         for payload in (
+            quoted,
             malformed,
             extra,
             canonical(bundle(302)).replace("98.125", "1e101"),
